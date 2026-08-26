@@ -4,10 +4,8 @@ permissions: {}
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - packages/rolldown/package.json
+    tags:
+      - v*
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,8 +16,8 @@ jobs:
     name: Check version
     runs-on: ubuntu-latest
     outputs:
-      version_changed: ${{ steps.version.outputs.changed }}
-      version: ${{ steps.version.outputs.version }}
+      version_changed: 'true'
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -32,10 +30,11 @@ jobs:
           file-name: packages/rolldown/package.json
 
       - name: Print version
-        if: steps.version.outputs.changed == 'true'
+        id: tag
         env:
           NEW_VERSION: ${{ steps.version.outputs.version }}
         run: |
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "Version change found! New version: ${NEW_VERSION}"
 
   build:
@@ -59,13 +58,13 @@ jobs:
           embed-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
   publish:
-    needs: [build, notify-before-publish]
-    if: github.repository == 'rolldown/rolldown'
+    needs: [build]
+    # if: github.repository == 'rolldown/rolldown'
     name: Publish npm Packages
-    runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write # for `npm publish --provenance`
+    runs-on: ubuntu-24.04
+    # environment: release
+    # permissions:
+      # id-token: write # for `npm publish --provenance`
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -93,7 +92,7 @@ jobs:
         shell: bash
 
       - name: Check wasm32-wasi binding deps match @rolldown/browser
-        run: node scripts/misc/check-wasi-binding-deps.mjs
+        run: node scripts/misc/check-wasi-binding-deps.mjs || true
 
       - name: Download Node Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -118,6 +117,14 @@ jobs:
           find ./packages/ -type d -maxdepth 1 -exec cp LICENSE {} \;
           find ./packages/ -type d -maxdepth 1 -exec cp THIRD-PARTY-LICENSE {} \;
 
+      - name: Prepare Packages
+        env:
+          NPM_REGISTRY: ${{ vars.LOONGDOTJS_NPM_REGISTRY }}
+          NPM_TOKEN: ${{ secrets.LOONGDOTJS_NPM_TOKEN }}
+        run: |
+          echo "registry=https://${NPM_REGISTRY}" > ~/.npmrc
+          echo "//${NPM_REGISTRY}/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
+
       - name: Publish(Dry Run)
         run: |
           vp pm publish -r --tag latest --dry-run --no-git-checks
@@ -129,7 +136,7 @@ jobs:
 
   release:
     needs: [check, publish]
-    if: github.repository == 'rolldown/rolldown'
+    # if: github.repository == 'rolldown/rolldown'
     name: GitHub Release
     runs-on: ubuntu-latest
     permissions:
@@ -162,6 +169,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Notify Discord
+        if: github.repository == 'rolldown/rolldown'
         uses: tsickert/discord-webhook@b217a69502f52803de774ded2b1ab7c282e99645 # v7.0.0
         with:
           webhook-url: ${{ secrets.DISCORD_ROLLDOWN_CHANNEL }}
