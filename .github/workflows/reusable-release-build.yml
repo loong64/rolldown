@@ -33,50 +33,58 @@ jobs:
             target: aarch64-pc-windows-msvc
             build: vp run ci:build-release-binding --target aarch64-pc-windows-msvc
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             build: vp run ci:build-release-binding --target x86_64-unknown-linux-gnu --use-napi-cross
             debuginfo: true
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-musl
             build: vp run ci:build-release-binding --target x86_64-unknown-linux-musl -x
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: aarch64-unknown-linux-gnu
             build: vp run ci:build-release-binding --use-napi-cross --target aarch64-unknown-linux-gnu
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: aarch64-unknown-linux-ohos
             build: vp run ci:build-release-binding --target aarch64-unknown-linux-ohos
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: armv7-unknown-linux-gnueabihf
             build: vp run ci:build-release-binding --target armv7-unknown-linux-gnueabihf --use-napi-cross
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: aarch64-linux-android
             build: vp run ci:build-release-binding --target aarch64-linux-android
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: armv7-linux-androideabi
             build: vp run ci:build-release-binding --target armv7-linux-androideabi
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: aarch64-unknown-linux-musl
             build: vp run ci:build-release-binding -x --target aarch64-unknown-linux-musl
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
+            target: loongarch64-unknown-linux-gnu
+            build: vp run ci:build-release-binding --target loongarch64-unknown-linux-gnu
+
+          - os: ubuntu-24.04
+            target: loongarch64-unknown-linux-musl
+            build: vp run ci:build-release-binding -x --target loongarch64-unknown-linux-musl
+
+          - os: ubuntu-24.04
             target: s390x-unknown-linux-gnu
             build: |
               export CFLAGS="-fuse-ld=lld"
               vp run ci:build-release-binding --target s390x-unknown-linux-gnu --use-napi-cross
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: powerpc64le-unknown-linux-gnu
             build: vp run ci:build-release-binding --target powerpc64le-unknown-linux-gnu --use-napi-cross
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: wasm32-wasip1-threads
             build: |
               vp run --filter rolldown build-binding:wasi:release
@@ -92,6 +100,22 @@ jobs:
           # No caching to avoid cache poisoning in release artifacts
           restore-cache: false
           save-cache: false
+
+      - name: Install cross-compilation toolchain
+        if: ${{ matrix.target == 'loongarch64-unknown-linux-gnu' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install g++-13-loongarch64-linux-gnu -y
+          sudo update-alternatives \
+            --install /usr/bin/loongarch64-linux-gnu-gcc loongarch64-linux-gnu-gcc /usr/bin/loongarch64-linux-gnu-gcc-13 100 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcc-ar loongarch64-linux-gnu-gcc-ar /usr/bin/loongarch64-linux-gnu-gcc-ar-13 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcc-nm loongarch64-linux-gnu-gcc-nm /usr/bin/loongarch64-linux-gnu-gcc-nm-13 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcc-ranlib loongarch64-linux-gnu-gcc-ranlib /usr/bin/loongarch64-linux-gnu-gcc-ranlib-13 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcov loongarch64-linux-gnu-gcov /usr/bin/loongarch64-linux-gnu-gcov-13
+          sudo update-alternatives \
+            --install /usr/bin/loongarch64-linux-gnu-g++ loongarch64-linux-gnu-g++ /usr/bin/loongarch64-linux-gnu-g++-13 100
+          sudo update-alternatives \
+            --install /usr/bin/loongarch64-linux-gnu-cpp loongarch64-linux-gnu-cpp /usr/bin/loongarch64-linux-gnu-cpp-13 100
 
       - name: Rustup Adds Target
         run: rustup target add ${{ matrix.target }}
@@ -117,6 +141,13 @@ jobs:
           version: '0.2.1'
           cache: true
 
+      - name: Update dependency for loongarch64 targets
+        if: contains(matrix.target, 'loongarch64')
+        run: |
+          echo '[patch.crates-io]' >> Cargo.toml
+          echo 'oxc_resolver = { git = "https://github.com/loong64/oxc-resolver", branch = "loong64-v11.24.3" }' >> Cargo.toml
+          cargo update -p oxc_resolver
+
       # Targets with `debuginfo: true` build with debug info, which the next
       # steps split out and publish. The env overrides keep `[profile.release]`
       # itself unchanged. See internal-docs/panic-symbolication/implementation.md
@@ -133,10 +164,12 @@ jobs:
           fi
 
       - name: Build Binding
-        run: ${{ matrix.build }}
+        run: |
+          if [[ "${{ matrix.target }}" != loongarch64* ]]; then
+            export TARGET_CC=clang
+          fi
+          ${{ matrix.build }}
         shell: bash
-        env:
-          TARGET_CC: clang # for mimalloc
 
       - name: Split Debug Info
         if: ${{ matrix.debuginfo }}
@@ -174,7 +207,7 @@ jobs:
           - x86_64-pc-windows-msvc
           - x86_64-unknown-linux-gnu
     name: Verify Debug Info ${{ matrix.target }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -195,7 +228,7 @@ jobs:
 
   build-freebsd:
     name: Build FreeBSD
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - name: Build
@@ -242,7 +275,7 @@ jobs:
     strategy:
       fail-fast: false
     name: Build Node Package
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: ubuntu-24.04
     env:
       RELEASING: 'true'
     steps:
@@ -287,7 +320,7 @@ jobs:
     strategy:
       fail-fast: false
     name: Build `@rolldown/browser` Package
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: ubuntu-24.04
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -332,7 +365,7 @@ jobs:
     strategy:
       fail-fast: false
     name: Build `@rolldown/debug` Package
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: ubuntu-24.04
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
