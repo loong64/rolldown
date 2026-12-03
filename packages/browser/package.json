@@ -60,8 +60,7 @@
     "./utils": "./dist/utils-index.mjs"
   },
   "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
+    "access": "public"
   },
   "scripts": {
     "build": "pnpm run build:debug",

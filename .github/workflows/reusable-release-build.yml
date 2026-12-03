@@ -67,6 +67,14 @@ jobs:
             build: vp run ci:build-release-binding -x --target aarch64-unknown-linux-musl
 
           - os: ubuntu-latest
+            target: loongarch64-unknown-linux-gnu
+            build: vp run ci:build-release-binding --target loongarch64-unknown-linux-gnu
+
+          - os: ubuntu-latest
+            target: loongarch64-unknown-linux-musl
+            build: vp run ci:build-release-binding -x --target loongarch64-unknown-linux-musl
+
+          - os: ubuntu-latest
             target: s390x-unknown-linux-gnu
             build: |
               export CFLAGS="-fuse-ld=lld"
@@ -122,6 +130,28 @@ jobs:
 
       - wait: vp-setup
 
+      - name: Install cross-compilation toolchain
+        if: ${{ matrix.target == 'loongarch64-unknown-linux-gnu' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install g++-13-loongarch64-linux-gnu -y
+          sudo update-alternatives \
+            --install /usr/bin/loongarch64-linux-gnu-gcc loongarch64-linux-gnu-gcc /usr/bin/loongarch64-linux-gnu-gcc-13 100 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcc-ar loongarch64-linux-gnu-gcc-ar /usr/bin/loongarch64-linux-gnu-gcc-ar-13 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcc-nm loongarch64-linux-gnu-gcc-nm /usr/bin/loongarch64-linux-gnu-gcc-nm-13 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcc-ranlib loongarch64-linux-gnu-gcc-ranlib /usr/bin/loongarch64-linux-gnu-gcc-ranlib-13 \
+            --slave /usr/bin/loongarch64-linux-gnu-gcov loongarch64-linux-gnu-gcov /usr/bin/loongarch64-linux-gnu-gcov-13
+          sudo update-alternatives \
+            --install /usr/bin/loongarch64-linux-gnu-g++ loongarch64-linux-gnu-g++ /usr/bin/loongarch64-linux-gnu-g++-13 100
+          sudo update-alternatives \
+            --install /usr/bin/loongarch64-linux-gnu-cpp loongarch64-linux-gnu-cpp /usr/bin/loongarch64-linux-gnu-cpp-13 100
+
+      - name: Update dependency for loongarch64 targets
+        if: contains(matrix.target, 'loongarch64')
+        run: |
+          echo 'oxc_resolver = { git = "https://github.com/loong64/oxc-resolver", branch = "loong64-v11.24.3" }' >> Cargo.toml
+          cargo update -p oxc_resolver
+
       # Targets with `debuginfo: true` build with debug info, which the next
       # steps split out and publish. The env overrides keep `[profile.release]`
       # itself unchanged. See internal-docs/panic-symbolication/implementation.md
@@ -138,10 +168,12 @@ jobs:
           fi
 
       - name: Build Binding
-        run: ${{ matrix.build }}
+        run: |
+          if [[ "${{ matrix.target }}" != loongarch64* ]]; then
+            export TARGET_CC=clang
+          fi
+          ${{ matrix.build }}
         shell: bash
-        env:
-          TARGET_CC: clang # for mimalloc
 
       - name: Split Debug Info
         if: ${{ matrix.debuginfo }}
@@ -249,7 +281,7 @@ jobs:
     strategy:
       fail-fast: false
     name: Build Node Package
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: ubuntu-latest
     env:
       RELEASING: 'true'
     steps:
@@ -295,7 +327,7 @@ jobs:
     strategy:
       fail-fast: false
     name: Build `@rolldown/browser` Package
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: ubuntu-latest
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
@@ -352,7 +384,7 @@ jobs:
     strategy:
       fail-fast: false
     name: Build `@rolldown/debug` Package
-    runs-on: namespace-profile-linux-x64-default
+    runs-on: ubuntu-latest
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
