@@ -96,8 +96,7 @@
       "./plugins": "./dist/plugins-index.mjs",
       "./utils": "./dist/utils-index.mjs"
     },
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
+    "access": "public"
   },
   "scripts": {
     "# Scrips for binding #": "_",
@@ -164,6 +163,8 @@
       "aarch64-unknown-linux-ohos",
       "armv7-linux-androideabi",
       "armv7-unknown-linux-gnueabihf",
+      "loongarch64-unknown-linux-gnu",
+      "loongarch64-unknown-linux-musl",
       "powerpc64le-unknown-linux-gnu",
       "s390x-unknown-linux-gnu",
       "wasm32-wasip1-threads",
